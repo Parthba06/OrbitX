@@ -6,7 +6,8 @@
 	"scripts": {
 		"dev": "nodemon --exec ts-node src/server.ts",
 		"start": "node dist/server.js",
-		"build": "tsc"
+		"build": "tsc",
+		"test": "ts-node test/yjs-convergence.test.ts"
 	},
 	"keywords": [],
 	"author": "",
@@ -15,7 +16,9 @@
 		"cors": "^2.8.5",
 		"dotenv": "^16.3.1",
 		"express": "^4.21.2",
-		"socket.io": "^4.7.3"
+		"socket.io": "^4.7.3",
+		"y-protocols": "^1.0.7",
+		"yjs": "^13.6.33"
 	},
 	"devDependencies": {
 		"@types/dotenv": "^8.2.0",

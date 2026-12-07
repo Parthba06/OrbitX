@@ -27,6 +27,10 @@ enum SocketEvent {
 	REQUEST_DRAWING = "request-drawing",
 	SYNC_DRAWING = "sync-drawing",
 	DRAWING_UPDATE = "drawing-update",
+	YJS_SYNC_REQUEST = "yjs-sync-request",
+	YJS_SYNC_RESPONSE = "yjs-sync-response",
+	YJS_UPDATE = "yjs-update",
+	YJS_AWARENESS_UPDATE = "yjs-awareness-update",
 }
 
 interface SocketContext {

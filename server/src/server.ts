@@ -6,6 +6,13 @@ import { SocketEvent, SocketId } from "./types/socket"
 import { USER_CONNECTION_STATUS, User } from "./types/user"
 import { Server } from "socket.io"
 import path from "path"
+import * as Y from "yjs"
+import {
+	applyAwarenessUpdate,
+	Awareness,
+	encodeAwarenessUpdate,
+	removeAwarenessStates,
+} from "y-protocols/awareness"
 
 dotenv.config()
 
@@ -41,6 +48,75 @@ const io = new Server(server, {
 })
 
 let userSocketMap: User[] = []
+const yjsDocuments = new Map<string, Y.Doc>()
+const yjsAwareness = new Map<string, Awareness>()
+const socketAwarenessClients = new Map<string, Map<string, number>>()
+
+function getYjsDocument(roomId: string, fileId: string): Y.Doc {
+	const documentId = `${roomId}:${fileId}`
+	let doc = yjsDocuments.get(documentId)
+	if (!doc) {
+		doc = new Y.Doc()
+		yjsDocuments.set(documentId, doc)
+	}
+	return doc
+}
+
+function getYjsAwareness(roomId: string, fileId: string): Awareness {
+	const documentId = `${roomId}:${fileId}`
+	let awareness = yjsAwareness.get(documentId)
+	if (!awareness) {
+		const doc = getYjsDocument(roomId, fileId)
+		awareness = new Awareness(doc)
+		awareness.setLocalState(null)
+		yjsAwareness.set(documentId, awareness)
+	}
+	return awareness
+}
+
+function seedYjsFile(roomId: string, fileId: string, content: string): Y.Doc {
+	const doc = getYjsDocument(roomId, fileId)
+	const text = doc.getText("content")
+	if (text.length === 0 && content.length > 0) {
+		doc.transact(() => text.insert(0, content), "file-structure")
+	}
+	return doc
+}
+
+function removeSocketAwareness(socketId: string) {
+	const documents = socketAwarenessClients.get(socketId)
+	if (!documents) return
+	for (const [documentId, clientId] of documents) {
+		const awareness = yjsAwareness.get(documentId)
+		if (awareness) {
+			removeAwarenessStates(awareness, [clientId], "socket-disconnect")
+			const update = encodeAwarenessUpdate(awareness, [clientId])
+			const separator = documentId.indexOf(":")
+			const roomId = documentId.slice(0, separator)
+			const fileId = documentId.slice(separator + 1)
+			io.to(roomId).emit(SocketEvent.YJS_AWARENESS_UPDATE, {
+				fileId,
+				update: Array.from(update),
+			})
+		}
+	}
+	socketAwarenessClients.delete(socketId)
+}
+
+function seedFileTree(roomId: string, item: unknown) {
+	if (!item || typeof item !== "object") return
+	const value = item as Record<string, unknown>
+	if (
+		value.type === "file" &&
+		isNonEmptyString(value.id, 128) &&
+		typeof value.content === "string"
+	) {
+		seedYjsFile(roomId, value.id, value.content)
+	}
+	if (Array.isArray(value.children)) {
+		for (const child of value.children) seedFileTree(roomId, child)
+	}
+}
 
 function isNonEmptyString(value: unknown, maxLength = 256): value is string {
 	return (
@@ -171,6 +247,7 @@ io.on("connection", (socket) => {
 	})
 
 	socket.on("disconnecting", () => {
+		removeSocketAwareness(socket.id)
 		removeUserFromRoom(socket)
 	})
 
@@ -195,6 +272,7 @@ io.on("connection", (socket) => {
 		const target = getUserBySocketId(socketId)
 		if (!sender || !target || sender.socketId === target.socketId) return
 		if (sender.roomId !== target.roomId) return
+		seedFileTree(sender.roomId, fileStructure)
 
 		io.to(target.socketId).emit(SocketEvent.SYNC_FILE_STRUCTURE, {
 			fileStructure,
@@ -267,6 +345,10 @@ io.on("connection", (socket) => {
 		}
 		const roomId = getRoomId(socket.id)
 		if (!roomId) return
+		const file = newFile as Record<string, unknown>
+		if (typeof file.content === "string" && isNonEmptyString(file.id, 128)) {
+			seedYjsFile(roomId, file.id, file.content)
+		}
 		socket.broadcast
 			.to(roomId)
 			.emit(SocketEvent.FILE_CREATED, { parentDirId, newFile })
@@ -278,6 +360,14 @@ io.on("connection", (socket) => {
 		if (!isNonEmptyString(fileId, 128) || !isString(newContent)) return
 		const roomId = getRoomId(socket.id)
 		if (!roomId) return
+		const doc = getYjsDocument(roomId, fileId)
+		const text = doc.getText("content")
+		if (text.toString() !== newContent) {
+			doc.transact(() => {
+				text.delete(0, text.length)
+				text.insert(0, newContent)
+			}, "file-update")
+		}
 		socket.broadcast.to(roomId).emit(SocketEvent.FILE_UPDATED, {
 			fileId,
 			newContent,
@@ -304,7 +394,73 @@ io.on("connection", (socket) => {
 		if (!isNonEmptyString(fileId, 128)) return
 		const roomId = getRoomId(socket.id)
 		if (!roomId) return
+		const documentId = `${roomId}:${fileId}`
+		const awareness = yjsAwareness.get(documentId)
+		if (awareness) {
+			awareness.destroy()
+			yjsAwareness.delete(documentId)
+		}
+		const doc = yjsDocuments.get(documentId)
+		if (doc) {
+			doc.destroy()
+			yjsDocuments.delete(documentId)
+		}
 		socket.broadcast.to(roomId).emit(SocketEvent.FILE_DELETED, { fileId })
+	})
+
+	socket.on(SocketEvent.YJS_SYNC_REQUEST, (payload) => {
+		if (!payload || typeof payload !== "object") return
+		const { fileId, initialContent } = payload as Record<string, unknown>
+		if (!isNonEmptyString(fileId, 128)) return
+		const roomId = getRoomId(socket.id)
+		if (!roomId) return
+		const content = typeof initialContent === "string" ? initialContent : ""
+		const doc = seedYjsFile(roomId, fileId, content)
+		io.to(socket.id).emit(SocketEvent.YJS_SYNC_RESPONSE, {
+			fileId,
+			state: Array.from(Y.encodeStateAsUpdate(doc)),
+		})
+	})
+
+	socket.on(SocketEvent.YJS_UPDATE, (payload) => {
+		if (!payload || typeof payload !== "object") return
+		const { fileId, update } = payload as Record<string, unknown>
+		if (!isNonEmptyString(fileId, 128) || !Array.isArray(update)) return
+		if (!update.every((value) => typeof value === "number" && value >= 0 && value <= 255)) return
+		const roomId = getRoomId(socket.id)
+		if (!roomId) return
+		const doc = getYjsDocument(roomId, fileId)
+		Y.applyUpdate(doc, Uint8Array.from(update), socket.id)
+		socket.broadcast.to(roomId).emit(SocketEvent.YJS_UPDATE, {
+			fileId,
+			update,
+		})
+	})
+
+	socket.on(SocketEvent.YJS_AWARENESS_UPDATE, (payload) => {
+		if (!payload || typeof payload !== "object") return
+		const { fileId, update, clientId } = payload as Record<string, unknown>
+		if (
+			!isNonEmptyString(fileId, 128) ||
+			!Array.isArray(update) ||
+			!Number.isInteger(clientId) ||
+			!update.every((value) => typeof value === "number" && value >= 0 && value <= 255)
+		) return
+		const roomId = getRoomId(socket.id)
+		if (!roomId) return
+		const awareness = getYjsAwareness(roomId, fileId)
+		applyAwarenessUpdate(awareness, Uint8Array.from(update), socket.id)
+		const documentId = `${roomId}:${fileId}`
+		let socketDocuments = socketAwarenessClients.get(socket.id)
+		if (!socketDocuments) {
+			socketDocuments = new Map()
+			socketAwarenessClients.set(socket.id, socketDocuments)
+		}
+		socketDocuments.set(documentId, clientId as number)
+		socket.broadcast.to(roomId).emit(SocketEvent.YJS_AWARENESS_UPDATE, {
+			fileId,
+			update,
+		})
 	})
 
 	// Handle user status (always derive socketId from authenticated socket, never client payload)

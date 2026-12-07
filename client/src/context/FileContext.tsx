@@ -28,6 +28,7 @@ import { toast } from "react-hot-toast"
 import { v4 as uuidv4 } from "uuid"
 import { useAppContext } from "./AppContext"
 import { useSocket } from "./SocketContext"
+import { replaceYjsText } from "@/services/yjsSocketProvider"
 
 const FileContext = createContext<FileContextType | null>(null)
 
@@ -480,6 +481,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
     const updateFileContent = useCallback(
         (fileId: string, newContent: string) => {
             if (!fileId) return
+            replaceYjsText(fileId, newContent)
 
             // Recursive function to find and update the file
             const updateFile = (directory: FileSystemItem): FileSystemItem => {

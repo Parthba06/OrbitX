@@ -1,8 +1,9 @@
 import { useAppContext } from "@/context/AppContext"
 import { useSocket } from "@/context/SocketContext"
 import useWindowDimensions from "@/hooks/useWindowDimensions"
+import { DrawingData } from "@/types/app"
 import { SocketEvent } from "@/types/socket"
-import { useCallback, useEffect } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { HistoryEntry, RecordsDiff, TLRecord, Tldraw, useEditor } from "tldraw"
 
 function DrawingEditor() {
@@ -24,13 +25,16 @@ function ReachEditor() {
     const editor = useEditor()
     const { drawingData, setDrawingData } = useAppContext()
     const { socket } = useSocket()
+    const lastLocalSnapshotRef = useRef<DrawingData>(null)
 
     const handleChangeEvent = useCallback(
         (change: HistoryEntry<TLRecord>) => {
             const snapshot = change.changes
+            const fullSnapshot = editor.store.getSnapshot()
+            lastLocalSnapshotRef.current = fullSnapshot
             // Update the drawing data in the context
-            setDrawingData(editor.store.getSnapshot())
-            // Emit the snapshot to the server
+            setDrawingData(fullSnapshot)
+            // Emit the delta snapshot to the server
             socket.emit(SocketEvent.DRAWING_UPDATE, { snapshot })
         },
         [editor.store, setDrawingData, socket],
@@ -53,17 +57,23 @@ function ReachEditor() {
                 }
             })
 
-            setDrawingData(editor.store.getSnapshot())
+            const fullSnapshot = editor.store.getSnapshot()
+            lastLocalSnapshotRef.current = fullSnapshot
+            setDrawingData(fullSnapshot)
         },
         [editor.store, setDrawingData],
     )
 
+    // Load synced drawing data on mount or when remote SYNC_DRAWING updates drawingData
     useEffect(() => {
-        // Load the drawing data from the context
-        if (drawingData && Object.keys(drawingData).length > 0) {
+        if (
+            drawingData &&
+            drawingData !== lastLocalSnapshotRef.current &&
+            Object.keys(drawingData).length > 0
+        ) {
             editor.store.loadSnapshot(drawingData)
         }
-    }, [])
+    }, [drawingData, editor.store])
 
     useEffect(() => {
         const cleanupFunction = editor.store.listen(handleChangeEvent, {
@@ -76,15 +86,9 @@ function ReachEditor() {
         // Cleanup
         return () => {
             cleanupFunction()
-            socket.off(SocketEvent.DRAWING_UPDATE)
+            socket.off(SocketEvent.DRAWING_UPDATE, handleRemoteDrawing)
         }
-    }, [
-        drawingData,
-        editor.store,
-        handleChangeEvent,
-        handleRemoteDrawing,
-        socket,
-    ])
+    }, [editor.store, handleChangeEvent, handleRemoteDrawing, socket])
 
     return null
 }

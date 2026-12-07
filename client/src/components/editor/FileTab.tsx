@@ -95,7 +95,10 @@ function FileTab() {
                     <IoClose
                         className="ml-3 inline rounded-md hover:bg-darkHover"
                         size={20}
-                        onClick={() => closeFile(file.id)}
+                        onClick={(e) => {
+                            e.stopPropagation()
+                            closeFile(file.id)
+                        }}
                     />
                 </span>
             ))}

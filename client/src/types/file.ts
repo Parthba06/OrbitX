@@ -15,13 +15,13 @@ interface FileContext {
     fileStructure: FileSystemItem
     openFiles: FileSystemItem[]
     activeFile: FileSystemItem | null
-    setActiveFile: (file: FileSystemItem) => void
+    setActiveFile: (file: FileSystemItem | null) => void
     closeFile: (fileId: Id) => void
     toggleDirectory: (dirId: Id) => void
     collapseDirectories: () => void
     createDirectory: (parentDirId: Id, name: FileName) => Id
     updateDirectory: (dirId: Id, children: FileSystemItem[]) => void
-    renameDirectory: (dirId: Id, newName: FileName) => void
+    renameDirectory: (dirId: Id, newName: FileName) => boolean
     deleteDirectory: (dirId: Id) => void
     createFile: (parentDirId: Id, name: FileName) => Id
     updateFileContent: (fileId: Id, content: FileContent) => void
@@ -29,6 +29,7 @@ interface FileContext {
     renameFile: (fileId: Id, newName: FileName) => boolean
     deleteFile: (fileId: Id) => void
     downloadFilesAndFolders: () => void
+    resetFileSystem: () => void
 }
 
 export { FileSystemItem, FileContent, FileContext, Id, FileName }

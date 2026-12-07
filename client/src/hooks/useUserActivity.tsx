@@ -82,11 +82,11 @@ function useUserActivity() {
                 handleUserVisibilityChange,
             )
 
-            socket.off(SocketEvent.USER_ONLINE)
-            socket.off(SocketEvent.USER_OFFLINE)
-            socket.off(SocketEvent.TYPING_START)
-            socket.off(SocketEvent.TYPING_PAUSE)
-            socket.off(SocketEvent.CURSOR_MOVE)
+            socket.off(SocketEvent.USER_ONLINE, handleUserOnline)
+            socket.off(SocketEvent.USER_OFFLINE, handleUserOffline)
+            socket.off(SocketEvent.TYPING_START, handleUserTyping)
+            socket.off(SocketEvent.TYPING_PAUSE, handleUserTyping)
+            socket.off(SocketEvent.CURSOR_MOVE, handleUserTyping)
         }
     }, [
         socket,

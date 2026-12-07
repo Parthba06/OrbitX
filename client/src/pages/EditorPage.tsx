@@ -1,10 +1,13 @@
 import SplitterComponent from "@/components/SplitterComponent"
+import ConnectionStatusPage from "@/components/connection/ConnectionStatusPage"
 import Sidebar from "@/components/sidebar/Sidebar"
 import WorkSpace from "@/components/workspace"
 import { useAppContext } from "@/context/AppContext"
+import { useSocket } from "@/context/SocketContext"
 import useFullScreen from "@/hooks/useFullScreen"
 import useUserActivity from "@/hooks/useUserActivity"
-import { RemoteUser, USER_CONNECTION_STATUS, USER_STATUS, User } from "@/types/user"
+import { SocketEvent } from "@/types/socket"
+import { USER_STATUS, User } from "@/types/user"
 import { useEffect } from "react"
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom"
 
@@ -15,39 +18,55 @@ function EditorPage() {
     useFullScreen()
     const navigate = useNavigate()
     const { roomId } = useParams()
-    const { setCurrentUser, currentUser, setUsers, setStatus } = useAppContext()
+    const { status, setStatus, setCurrentUser, currentUser } = useAppContext()
+    const { socket } = useSocket()
     const location = useLocation()
     const [searchParams] = useSearchParams()
 
     useEffect(() => {
-        const username =
-            currentUser.username ||
-            location.state?.username ||
-            searchParams.get("username")
+        if (currentUser.username.length > 0) return
 
-        if (!username && (!currentUser.username || currentUser.username.length === 0)) {
+        const username = location.state?.username || searchParams.get("username")
+        if (!username || username.trim() === "") {
             navigate("/", {
                 state: { roomId },
             })
             return
         }
 
-        if (roomId && username) {
-            const user: User = { username, roomId }
-            setCurrentUser(user)
-            setStatus(USER_STATUS.JOINED)
-            const localUser: RemoteUser = {
-                ...user,
-                status: USER_CONNECTION_STATUS.ONLINE,
-                cursorPosition: 0,
-                typing: false,
-                currentFile: "",
-                socketId: "local-user",
+        if (roomId) {
+            const user: User = {
+                username: username.trim(),
+                roomId: roomId.trim(),
             }
-            setUsers((prev) => {
-                if (prev.some((u) => u.username === username)) return prev
-                return [localUser]
-            })
+            setCurrentUser(user)
+
+            const emitJoin = () => {
+                setStatus(USER_STATUS.ATTEMPTING_JOIN)
+                socket.emit(SocketEvent.JOIN_REQUEST, user)
+            }
+
+            if (socket.connected) {
+                emitJoin()
+            } else {
+                socket.once("connect", emitJoin)
+            }
+
+            const handleUsernameExistsOnDirectJoin = () => {
+                setCurrentUser({ username: "", roomId: roomId.trim() })
+                navigate("/", {
+                    state: { roomId: roomId.trim() },
+                })
+            }
+            socket.on(SocketEvent.USERNAME_EXISTS, handleUsernameExistsOnDirectJoin)
+
+            return () => {
+                socket.off("connect", emitJoin)
+                socket.off(
+                    SocketEvent.USERNAME_EXISTS,
+                    handleUsernameExistsOnDirectJoin,
+                )
+            }
         }
     }, [
         currentUser.username,
@@ -57,8 +76,12 @@ function EditorPage() {
         roomId,
         setCurrentUser,
         setStatus,
-        setUsers,
+        socket,
     ])
+
+    if (status === USER_STATUS.CONNECTION_FAILED) {
+        return <ConnectionStatusPage />
+    }
 
     return (
         <SplitterComponent>

@@ -1,5 +1,7 @@
 import Users from "@/components/common/Users"
 import { useAppContext } from "@/context/AppContext"
+import { useChatRoom } from "@/context/ChatContext"
+import { useFileSystem } from "@/context/FileContext"
 import { useSocket } from "@/context/SocketContext"
 import useResponsive from "@/hooks/useResponsive"
 import { USER_STATUS } from "@/types/user"
@@ -12,7 +14,10 @@ import { useNavigate } from "react-router-dom"
 function UsersView() {
     const navigate = useNavigate()
     const { viewHeight } = useResponsive()
-    const { setStatus } = useAppContext()
+    const { setStatus, setUsers, setCurrentUser, setDrawingData } =
+        useAppContext()
+    const { setMessages } = useChatRoom()
+    const { resetFileSystem } = useFileSystem()
     const { socket } = useSocket()
 
     const copyURL = async () => {
@@ -39,6 +44,11 @@ function UsersView() {
     const leaveRoom = () => {
         socket.disconnect()
         setStatus(USER_STATUS.DISCONNECTED)
+        setUsers([])
+        setCurrentUser({ username: "", roomId: "" })
+        setDrawingData(null)
+        setMessages([])
+        resetFileSystem()
         navigate("/", {
             replace: true,
         })

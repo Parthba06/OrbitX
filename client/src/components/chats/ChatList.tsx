@@ -12,11 +12,19 @@ function ChatList() {
     } = useChatRoom()
     const { currentUser } = useAppContext()
     const messagesContainerRef = useRef<HTMLDivElement | null>(null)
+    const initialScrollHeightRef = useRef<number>(lastScrollHeight)
 
     const handleScroll = (e: SyntheticEvent) => {
         const container = e.target as HTMLDivElement
         setLastScrollHeight(container.scrollTop)
     }
+
+    // Restore scroll position on mount when returning to ChatsView
+    useEffect(() => {
+        if (messagesContainerRef.current && initialScrollHeightRef.current > 0) {
+            messagesContainerRef.current.scrollTop = initialScrollHeightRef.current
+        }
+    }, [])
 
     // Scroll to bottom when messages change
     useEffect(() => {
@@ -29,9 +37,7 @@ function ChatList() {
         if (isNewMessage) {
             setIsNewMessage(false)
         }
-        if (messagesContainerRef.current)
-            messagesContainerRef.current.scrollTop = lastScrollHeight
-    }, [isNewMessage, setIsNewMessage, lastScrollHeight])
+    }, [isNewMessage, setIsNewMessage])
 
     return (
         <div
@@ -40,10 +46,10 @@ function ChatList() {
             onScroll={handleScroll}
         >
             {/* Chat messages */}
-            {messages.map((message, index) => {
+            {messages.map((message) => {
                 return (
                     <div
-                        key={index}
+                        key={message.id}
                         className={
                             "mb-2 w-[80%] self-end break-words rounded-md bg-dark px-3 py-2" +
                             (message.username === currentUser.username

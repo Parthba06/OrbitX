@@ -14,8 +14,10 @@ import {
 } from "./middleware/security"
 import { createSocketServer, RoomRealtimeHub } from "./realtime/socketServer"
 import authRoutes from "./routes/authRoutes"
+import copilotRoutes from "./routes/copilotRoutes"
 import executeRoutes from "./routes/executeRoutes"
 import { createRoomRouter } from "./routes/roomRoutes"
+import terminalRoutes from "./routes/terminalRoutes"
 
 export interface OrbitXServerBundle {
 	app: Express
@@ -70,7 +72,9 @@ export async function createOrbitXServer(
 	let hubRef: RoomRealtimeHub | null = null
 
 	app.use("/api/auth", authRoutes)
+	app.use("/api", copilotRoutes)
 	app.use("/api", executeRoutes)
+	app.use("/api", terminalRoutes)
 	app.use("/api", createRoomRouter(() => hubRef))
 
 	app.get("/health", async (_req: Request, res: Response) => {

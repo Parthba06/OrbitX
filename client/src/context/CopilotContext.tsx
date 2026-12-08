@@ -1,7 +1,8 @@
+import backendApi from "@/api/backendApi"
 import { ICopilotContext } from "@/types/copilot"
+import { AxiosError } from "axios"
 import { createContext, ReactNode, useContext, useState } from "react"
 import toast from "react-hot-toast"
-import axiosInstance from "../api/pollinationsApi"
 
 const CopilotContext = createContext<ICopilotContext | null>(null)
 
@@ -30,33 +31,28 @@ const CopilotContextProvider = ({ children }: { children: ReactNode }) => {
 
             toast.loading("Generating code...")
             setIsRunning(true)
-            const response = await axiosInstance.post("/", {
-                messages: [
-                    {
-                        role: "system",
-                        content:
-                            "You are a code generator copilot for project named Orbit X. Generate code based on the given prompt without any explanation. Return only the code, formatted in Markdown using the appropriate language syntax (e.g., js for JavaScript, py for Python). Do not include any additional text or explanations. If you don't know the answer, respond with 'I don't know'.",
-                    },
-                    {
-                        role: "user",
-                        content: input,
-                    },
-                ],
-                model: "mistral",
-                private: true,
-            })
-            if (response.data) {
+            const response = await backendApi.post<{ code: string }>(
+                "/copilot/generate",
+                { prompt: input },
+            )
+            if (response.data?.code) {
+                setOutput(response.data.code)
+                toast.dismiss()
                 toast.success("Code generated successfully")
-                const code = response.data
-                if (code) setOutput(code)
+            } else {
+                toast.dismiss()
+                toast.error("Failed to generate the code")
             }
             setIsRunning(false)
-            toast.dismiss()
         } catch (error) {
             console.error(error)
             setIsRunning(false)
             toast.dismiss()
-            toast.error("Failed to generate the code")
+            const msg =
+                error instanceof AxiosError
+                    ? (error.response?.data as { error?: string } | undefined)?.error
+                    : undefined
+            toast.error(msg || "Failed to generate the code")
         }
     }
 

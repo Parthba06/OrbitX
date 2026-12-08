@@ -28,8 +28,8 @@ export function getApiBaseUrl(): string {
     const raw = import.meta.env.VITE_API_URL
     if (raw && raw.trim().length > 0) {
         const cleaned = trimTrailingSlash(raw.trim())
-        // Ignore legacy piston-only URL if someone kept /api/v2
-        if (!cleaned.endsWith("/api/v2")) {
+        // Ignore legacy piston-only URL if someone kept /api/v2 or /api/v2/piston
+        if (!cleaned.endsWith("/api/v2") && !cleaned.endsWith("/api/v2/piston")) {
             return cleaned.endsWith("/api") ? cleaned : `${cleaned}/api`
         }
     }

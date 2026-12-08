@@ -44,6 +44,8 @@ const envSchema = z.object({
 		),
 	PISTON_API_URL: z.string().optional().default(""),
 	PISTON_API_KEY: z.string().optional().default(""),
+	GEMINI_API_KEY: z.string().optional().default(""),
+	GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
 })
 
 export type AppEnv = z.infer<typeof envSchema>

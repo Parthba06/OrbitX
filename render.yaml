@@ -3,7 +3,7 @@ services:
     name: orbitx-backend
     runtime: node
     rootDir: server
-    plan: starter
+    plan: free
     buildCommand: npm ci && npm run build
     startCommand: npm run start
     healthCheckPath: /health

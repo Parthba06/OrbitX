@@ -3,8 +3,8 @@ import { useFileSystem } from "@/context/FileContext"
 import { useSettings } from "@/context/SettingContext"
 import { useSocket } from "@/context/SocketContext"
 import usePageEvents from "@/hooks/usePageEvents"
-import useResponsive from "@/hooks/useResponsive"
 import { editorThemes } from "@/resources/Themes"
+import { YjsSocketProvider } from "@/services/yjsSocketProvider"
 import { FileSystemItem } from "@/types/file"
 import { color } from "@uiw/codemirror-extensions-color"
 import { hyperLink } from "@uiw/codemirror-extensions-hyper-link"
@@ -14,32 +14,49 @@ import CodeMirror, {
     ViewUpdate,
     scrollPastEnd,
 } from "@uiw/react-codemirror"
-import { useEffect, useMemo, useState, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { yCollab } from "y-codemirror.next"
-import { YjsSocketProvider } from "@/services/yjsSocketProvider"
 
 function Editor() {
-    const { currentUser } = useAppContext()
+    const { currentUser, currentRoom } = useAppContext()
     const { activeFile, setActiveFile, updateFileContent } = useFileSystem()
     const { theme, language, fontSize } = useSettings()
     const { socket } = useSocket()
-    const { viewHeight } = useResponsive()
-    const [extensions, setExtensions] = useState<Extension[]>([])
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const editorRef = useRef<any>(null)
-    const provider = useMemo(() => {
-        if (!activeFile?.id || !currentUser.roomId || !currentUser.username) return null
-        return new YjsSocketProvider(
+    const [provider, setProvider] = useState<YjsSocketProvider | null>(null)
+    const initialContentRef = useRef<string>(activeFile?.content ?? "")
+    initialContentRef.current = activeFile?.content ?? ""
+
+    const sharedRoomCode =
+        currentRoom?.roomCode || currentUser.roomCode || currentUser.roomId
+
+    useEffect(() => {
+        if (!activeFile?.id || !sharedRoomCode || !currentUser.username) {
+            setProvider(null)
+            return
+        }
+
+        const nextProvider = new YjsSocketProvider(
             socket,
             activeFile.id,
-            currentUser.roomId,
+            sharedRoomCode,
             currentUser.username,
-            activeFile.content ?? "",
+            initialContentRef.current,
         )
-    }, [socket, activeFile?.id, currentUser.roomId, currentUser.username])
+        setProvider(nextProvider)
 
-    useEffect(() => () => provider?.destroy(), [provider])
+        return () => {
+            nextProvider.destroy()
+        }
+    }, [socket, activeFile?.id, sharedRoomCode, currentUser.username])
+
+    // Start Yjs sync only after CodeMirror + yCollab have mounted for this provider
+    useEffect(() => {
+        if (!provider) return
+        provider.startSync()
+    }, [provider])
 
     useEffect(() => {
         if (!provider || !activeFile) return
@@ -50,6 +67,7 @@ function Editor() {
         }
         provider.text.observe(observer)
         return () => provider.text.unobserve(observer)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [provider, activeFile?.id])
 
     const onCodeChange = (code: string, _view: ViewUpdate) => {
@@ -60,35 +78,41 @@ function Editor() {
         updateFileContent(activeFile.id, code)
     }
 
-    // Listen wheel event to zoom in/out and prevent page reload
     usePageEvents()
 
-    useEffect(() => {
-        const extensions = [
-            color,
-            hyperLink,
-            scrollPastEnd(),
-        ]
+    const extensions = useMemo(() => {
+        const list: Extension[] = [color, hyperLink, scrollPastEnd()]
         if (provider) {
-            extensions.push(yCollab(provider.text, provider.awareness))
+            list.push(yCollab(provider.text, provider.awareness))
         }
         const langExt = loadLanguage(language.toLowerCase() as LanguageName)
         if (langExt) {
-            extensions.push(langExt)
-        } else {
+            list.push(langExt)
+        }
+        return list
+    }, [language, provider])
+
+    useEffect(() => {
+        const langExt = loadLanguage(language.toLowerCase() as LanguageName)
+        if (!langExt) {
             toast.error(
                 "Syntax highlighting is unavailable for this language. Please adjust the editor settings; it may be listed under a different name.",
-                {
-                    duration: 5000,
-                },
+                { duration: 5000 },
             )
         }
+    }, [language])
 
-        setExtensions(extensions)
-    }, [language, provider])
+    if (!provider) {
+        return (
+            <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                Connecting shared document...
+            </div>
+        )
+    }
 
     return (
         <CodeMirror
+            key={provider.documentId}
             ref={editorRef}
             theme={editorThemes[theme]}
             onChange={onCodeChange}
@@ -97,7 +121,7 @@ function Editor() {
             maxWidth="100vw"
             style={{
                 fontSize: fontSize + "px",
-                height: viewHeight,
+                height: "100%",
                 position: "relative",
             }}
         />

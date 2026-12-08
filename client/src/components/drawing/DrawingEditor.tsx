@@ -34,8 +34,8 @@ function ReachEditor() {
             lastLocalSnapshotRef.current = fullSnapshot
             // Update the drawing data in the context
             setDrawingData(fullSnapshot)
-            // Emit the delta snapshot to the server
-            socket.emit(SocketEvent.DRAWING_UPDATE, { snapshot })
+            // Emit the delta snapshot + full snapshot for server persistence
+            socket.emit(SocketEvent.DRAWING_UPDATE, { snapshot, fullSnapshot })
         },
         [editor.store, setDrawingData, socket],
     )

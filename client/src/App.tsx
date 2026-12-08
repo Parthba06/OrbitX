@@ -9,10 +9,11 @@ const App = () => {
             <Router>
                 <Routes>
                     <Route path="/" element={<HomePage />} />
+                    <Route path="/join/:roomCode" element={<HomePage />} />
                     <Route path="/editor/:roomId" element={<EditorPage />} />
                 </Routes>
             </Router>
-            <Toast /> {/* Toast component from react-hot-toast */}
+            <Toast />
         </>
     )
 }

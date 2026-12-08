@@ -41,7 +41,11 @@ function FileStructureView() {
         const fileName = prompt("Enter file name")
         if (fileName) {
             const parentDirId: Id = selectedDirId || fileStructure.id
-            createFile(parentDirId, fileName)
+            try {
+                createFile(parentDirId, fileName)
+            } catch {
+                createFile(fileStructure.id, fileName)
+            }
         }
     }
 
@@ -49,7 +53,11 @@ function FileStructureView() {
         const dirName = prompt("Enter directory name")
         if (dirName) {
             const parentDirId: Id = selectedDirId || fileStructure.id
-            createDirectory(parentDirId, dirName)
+            try {
+                createDirectory(parentDirId, dirName)
+            } catch {
+                createDirectory(fileStructure.id, dirName)
+            }
         }
     }
 

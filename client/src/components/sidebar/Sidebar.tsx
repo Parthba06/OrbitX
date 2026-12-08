@@ -1,4 +1,5 @@
 import SidebarButton from "@/components/sidebar/sidebar-views/SidebarButton"
+import ActiveUsersPanel from "@/components/sidebar/ActiveUsersPanel"
 import { useAppContext } from "@/context/AppContext"
 import { useSocket } from "@/context/SocketContext"
 import { useViews } from "@/context/ViewContext"
@@ -10,8 +11,8 @@ import { VIEWS } from "@/types/view"
 import { IoCodeSlash } from "react-icons/io5"
 import { MdOutlineDraw } from "react-icons/md"
 import cn from "classnames"
-import { Tooltip } from 'react-tooltip'
-import { useState } from 'react'
+import { Tooltip } from "react-tooltip"
+import { useState } from "react"
 import { tooltipStyles } from "./tooltipStyles"
 
 function Sidebar() {
@@ -23,7 +24,7 @@ function Sidebar() {
         setIsSidebarOpen,
     } = useViews()
     const { minHeightReached } = useResponsive()
-    const { activityState, setActivityState } = useAppContext()
+    const { activityState, setActivityState, currentRole } = useAppContext()
     const { socket } = useSocket()
     const { isMobile } = useWindowDimensions()
     const [showTooltip, setShowTooltip] = useState(true)
@@ -72,15 +73,20 @@ function Sidebar() {
                     viewName={VIEWS.CLIENTS}
                     icon={viewIcons[VIEWS.CLIENTS]}
                 />
+                {currentRole === "ADMIN" && (
+                    <SidebarButton
+                        viewName={VIEWS.ADMIN}
+                        icon={viewIcons[VIEWS.ADMIN]}
+                    />
+                )}
                 <SidebarButton
                     viewName={VIEWS.SETTINGS}
                     icon={viewIcons[VIEWS.SETTINGS]}
                 />
 
-                {/* Button to change activity state coding or drawing */}
                 <div className="flex h-fit items-center justify-center">
                     <button
-                        className="justify-cente flex items-center  rounded p-1.5 transition-colors duration-200 ease-in-out hover:bg-[#3D404A]"
+                        className="flex items-center justify-center rounded p-1.5 transition-colors duration-200 ease-in-out hover:bg-[#3D404A]"
                         onClick={changeState}
                         onMouseEnter={() => setShowTooltip(true)}
                         data-tooltip-id="activity-state-tooltip"
@@ -111,11 +117,13 @@ function Sidebar() {
                 </div>
             </div>
             <div
-                className="absolute left-0 top-0 z-20 w-full flex-col bg-dark md:static md:min-w-[300px]"
+                className="absolute left-0 top-0 z-20 flex h-full w-full flex-col bg-dark md:static md:min-w-[300px]"
                 style={isSidebarOpen ? {} : { display: "none" }}
             >
-                {/* Render the active view component */}
-                {viewComponents[activeView]}
+                <div className="min-h-0 flex-1 overflow-hidden">
+                    {viewComponents[activeView]}
+                </div>
+                {activeView !== VIEWS.CLIENTS && <ActiveUsersPanel />}
             </div>
         </aside>
     )

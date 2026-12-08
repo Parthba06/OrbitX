@@ -42,7 +42,7 @@ export const useFileSystem = (): FileContextType => {
 
 function FileContextProvider({ children }: { children: ReactNode }) {
     const { socket } = useSocket()
-    const { setUsers, drawingData } = useAppContext()
+    const { setUsers, drawingData, currentRoom } = useAppContext()
 
     const [fileStructure, setFileStructure] =
         useState<FileSystemItem>(initialFileStructure)
@@ -75,6 +75,21 @@ function FileContextProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         drawingDataRef.current = drawingData
     }, [drawingData])
+
+    useEffect(() => {
+        if (!currentRoom?.roomCode) return
+        try {
+            sessionStorage.setItem(
+                `orbitx:tabs:${currentRoom.roomCode}`,
+                JSON.stringify({
+                    openIds: openFiles.map((f) => f.id),
+                    activeId: activeFile?.id || null,
+                }),
+            )
+        } catch {
+            // Ignore sessionStorage quota errors
+        }
+    }, [activeFile?.id, currentRoom?.roomCode, openFiles])
 
     // Function to toggle the isOpen property of a directory (Directory Open/Close)
     const toggleDirectory = (dirId: Id) => {
@@ -720,29 +735,69 @@ function FileContextProvider({ children }: { children: ReactNode }) {
     }, [])
 
     const handleUserJoined = useCallback(
-        ({ user }: { user: RemoteUser }) => {
-            toast.success(`${user.username} joined the room`)
-
-            // Send the latest code and drawing data to the newly joined user
-            socket.emit(SocketEvent.SYNC_FILE_STRUCTURE, {
-                fileStructure: fileStructureRef.current,
-                openFiles: openFilesRef.current,
-                activeFile: activeFileRef.current,
-                socketId: user.socketId,
-            })
-
-            socket.emit(SocketEvent.SYNC_DRAWING, {
-                drawingData: drawingDataRef.current,
-                socketId: user.socketId,
-            })
-
+        ({ user }: { user?: RemoteUser }) => {
+            if (!user) return
             setUsers((prev) =>
                 prev.some((u) => u.socketId === user.socketId)
                     ? prev
                     : [...prev, user],
             )
         },
-        [setUsers, socket],
+        [setUsers],
+    )
+
+    const handleRoomStateSync = useCallback(
+        ({
+            room,
+            fileStructure: syncedStructure,
+        }: {
+            room?: { roomCode?: string }
+            fileStructure?: FileSystemItem
+        }) => {
+            if (!syncedStructure) return
+            setFileStructure(syncedStructure)
+            const collectFiles = (item: FileSystemItem): FileSystemItem[] => {
+                if (item.type === "file") return [item]
+                return (item.children || []).flatMap(collectFiles)
+            }
+            const files = collectFiles(syncedStructure)
+            let restoredOpen: FileSystemItem[] = []
+            let restoredActive: FileSystemItem | null = null
+
+            if (room?.roomCode) {
+                try {
+                    const raw = sessionStorage.getItem(
+                        `orbitx:tabs:${room.roomCode}`,
+                    )
+                    if (raw) {
+                        const parsed = JSON.parse(raw) as {
+                            openIds?: string[]
+                            activeId?: string | null
+                        }
+                        if (Array.isArray(parsed.openIds)) {
+                            restoredOpen = parsed.openIds
+                                .map((id) => files.find((f) => f.id === id))
+                                .filter((f): f is FileSystemItem => Boolean(f))
+                        }
+                        if (parsed.activeId) {
+                            restoredActive =
+                                files.find((f) => f.id === parsed.activeId) ||
+                                null
+                        }
+                    }
+                } catch {
+                    // Ignore invalid sessionStorage data
+                }
+            }
+
+            const finalOpen =
+                restoredOpen.length > 0 ? restoredOpen : files.slice(0, 1)
+            const finalActive = restoredActive || finalOpen[0] || null
+            setOpenFiles(finalOpen)
+            setActiveFile(finalActive)
+            toast.dismiss()
+        },
+        [],
     )
 
     const handleFileStructureSync = useCallback(
@@ -838,6 +893,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
     )
 
     useEffect(() => {
+        socket.on(SocketEvent.ROOM_STATE_SYNC, handleRoomStateSync)
         socket.on(SocketEvent.SYNC_FILE_STRUCTURE, handleFileStructureSync)
         socket.on(SocketEvent.USER_JOINED, handleUserJoined)
         socket.on(SocketEvent.DIRECTORY_CREATED, handleDirCreated)
@@ -850,6 +906,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
         socket.on(SocketEvent.FILE_DELETED, handleFileDeleted)
 
         return () => {
+            socket.off(SocketEvent.ROOM_STATE_SYNC, handleRoomStateSync)
             socket.off(SocketEvent.SYNC_FILE_STRUCTURE, handleFileStructureSync)
             socket.off(SocketEvent.USER_JOINED, handleUserJoined)
             socket.off(SocketEvent.DIRECTORY_CREATED, handleDirCreated)
@@ -871,6 +928,7 @@ function FileContextProvider({ children }: { children: ReactNode }) {
         handleFileRenamed,
         handleFileStructureSync,
         handleFileUpdated,
+        handleRoomStateSync,
         handleUserJoined,
         socket,
     ])

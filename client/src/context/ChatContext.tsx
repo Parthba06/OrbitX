@@ -1,5 +1,6 @@
 import { ChatContext as ChatContextType, ChatMessage } from "@/types/chat"
 import { SocketEvent } from "@/types/socket"
+import { formatDate } from "@/utils/formateDate"
 import {
     ReactNode,
     createContext,
@@ -26,18 +27,60 @@ function ChatContextProvider({ children }: { children: ReactNode }) {
     const [lastScrollHeight, setLastScrollHeight] = useState<number>(0)
 
     useEffect(() => {
+        const handleRoomStateSync = ({
+            chatHistory,
+        }: {
+            chatHistory?: Array<{
+                id: string
+                username: string
+                message: string
+                timestamp: string
+            }>
+        }) => {
+            if (!Array.isArray(chatHistory)) return
+            setMessages(
+                chatHistory.map((m) => ({
+                    id: m.id,
+                    username: m.username,
+                    message: m.message,
+                    timestamp: formatDate(m.timestamp),
+                })),
+            )
+            setIsNewMessage(false)
+        }
+
         const handleReceiveMessage = ({
             message,
         }: {
             message: ChatMessage
         }) => {
-            setMessages((messages) => [...messages, message])
+            const formatted: ChatMessage = {
+                ...message,
+                timestamp: formatDate(message.timestamp),
+            }
+            setMessages((prev) =>
+                prev.some((m) => m.id === formatted.id)
+                    ? prev
+                    : [...prev, formatted],
+            )
             setIsNewMessage(true)
         }
 
-        socket.on(SocketEvent.RECEIVE_MESSAGE, handleReceiveMessage)
+        const handleMessageDeleted = ({
+            messageId,
+        }: {
+            messageId: string
+        }) => {
+            setMessages((prev) => prev.filter((m) => m.id !== messageId))
+        }
+
+        socket.on(SocketEvent.ROOM_STATE_SYNC, handleRoomStateSync)
+        socket.on(SocketEvent.NEW_MESSAGE, handleReceiveMessage)
+        socket.on(SocketEvent.MESSAGE_DELETED, handleMessageDeleted)
         return () => {
-            socket.off(SocketEvent.RECEIVE_MESSAGE, handleReceiveMessage)
+            socket.off(SocketEvent.ROOM_STATE_SYNC, handleRoomStateSync)
+            socket.off(SocketEvent.NEW_MESSAGE, handleReceiveMessage)
+            socket.off(SocketEvent.MESSAGE_DELETED, handleMessageDeleted)
         }
     }, [socket])
 

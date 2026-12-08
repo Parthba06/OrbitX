@@ -8,6 +8,7 @@ import { PiCaretDownBold } from "react-icons/pi"
 function RunView() {
     const { viewHeight } = useResponsive()
     const {
+        input,
         setInput,
         output,
         isRunning,
@@ -18,14 +19,22 @@ function RunView() {
     } = useRunCode()
 
     const handleLanguageChange = (e: ChangeEvent<HTMLSelectElement>) => {
-        const lang = JSON.parse(e.target.value)
-        setSelectedLanguage(lang)
+        try {
+            const lang = JSON.parse(e.target.value)
+            setSelectedLanguage(lang)
+        } catch {
+            // Ignore empty option
+        }
     }
 
     const copyOutput = () => {
         navigator.clipboard.writeText(output)
         toast.success("Output copied to clipboard")
     }
+
+    const sortedLanguages = [...supportedLanguages].sort((a, b) =>
+        a.language.localeCompare(b.language),
+    )
 
     return (
         <div
@@ -37,24 +46,27 @@ function RunView() {
                 <div className="relative w-full">
                     <select
                         className="w-full rounded-md border-none bg-darkHover px-4 py-2 text-white outline-none"
-                        value={JSON.stringify(selectedLanguage)}
+                        value={
+                            selectedLanguage.language
+                                ? JSON.stringify(selectedLanguage)
+                                : ""
+                        }
                         onChange={handleLanguageChange}
                     >
-                        {supportedLanguages
-                            .sort((a, b) => (a.language > b.language ? 1 : -1))
-                            .map((lang, i) => {
-                                return (
-                                    <option
-                                        key={i}
-                                        value={JSON.stringify(lang)}
-                                    >
-                                        {lang.language +
-                                            (lang.version
-                                                ? ` (${lang.version})`
-                                                : "")}
-                                    </option>
-                                )
-                            })}
+                        {!selectedLanguage.language && (
+                            <option value="">Select Runtime...</option>
+                        )}
+                        {sortedLanguages.map((lang) => (
+                            <option
+                                key={`${lang.language}-${lang.version}`}
+                                value={JSON.stringify(lang)}
+                            >
+                                {lang.language +
+                                    (lang.version
+                                        ? ` (${lang.version})`
+                                        : "")}
+                            </option>
+                        ))}
                     </select>
                     <PiCaretDownBold
                         size={16}
@@ -63,7 +75,8 @@ function RunView() {
                 </div>
                 <textarea
                     className="min-h-[120px] w-full resize-none rounded-md border-none bg-darkHover p-2 text-white outline-none"
-                    placeholder="Write you input here..."
+                    placeholder="Write your input (stdin) here..."
+                    value={input}
                     onChange={(e) => setInput(e.target.value)}
                 />
                 <button
@@ -71,7 +84,7 @@ function RunView() {
                     onClick={runCode}
                     disabled={isRunning}
                 >
-                    Run
+                    {isRunning ? "Running..." : "Run"}
                 </button>
                 <label className="flex w-full justify-between">
                     Output :

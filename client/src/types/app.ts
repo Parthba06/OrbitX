@@ -1,4 +1,11 @@
 import { StoreSnapshot, TLRecord } from "@tldraw/tldraw"
+import {
+    JoinRequestInfo,
+    NotificationInfo,
+    RoomMemberInfo,
+    RoomRole,
+    RoomSummary,
+} from "./room"
 import { RemoteUser, User, USER_STATUS } from "./user"
 
 type DrawingData = StoreSnapshot<TLRecord> | null
@@ -21,7 +28,31 @@ interface AppContext {
     setActivityState: (state: ACTIVITY_STATE) => void
     drawingData: DrawingData
     setDrawingData: (data: DrawingData) => void
+    currentRoom: RoomSummary | null
+    setCurrentRoom: (room: RoomSummary | null) => void
+    currentRole: RoomRole | null
+    setCurrentRole: (role: RoomRole | null) => void
+    roomMembers: RoomMemberInfo[]
+    setRoomMembers: (
+        members:
+            | RoomMemberInfo[]
+            | ((prev: RoomMemberInfo[]) => RoomMemberInfo[]),
+    ) => void
+    pendingRequests: JoinRequestInfo[]
+    setPendingRequests: (
+        requests:
+            | JoinRequestInfo[]
+            | ((prev: JoinRequestInfo[]) => JoinRequestInfo[]),
+    ) => void
+    notifications: NotificationInfo[]
+    setNotifications: (
+        notifications:
+            | NotificationInfo[]
+            | ((prev: NotificationInfo[]) => NotificationInfo[]),
+    ) => void
+    accessStatusMessage: string | null
+    setAccessStatusMessage: (msg: string | null) => void
 }
 
 export { ACTIVITY_STATE }
-export { AppContext, DrawingData }
+export type { AppContext, DrawingData }

@@ -1,32 +1,31 @@
 import { useFileSystem } from "@/context/FileContext"
-import useResponsive from "@/hooks/useResponsive"
-import cn from "classnames"
 import Editor from "./Editor"
 import FileTab from "./FileTab"
+import OutputConsolePanel from "./OutputConsolePanel"
 
 function EditorComponent() {
     const { openFiles } = useFileSystem()
-    const { minHeightReached } = useResponsive()
 
     if (openFiles.length <= 0) {
         return (
-            <div className="flex h-full w-full items-center justify-center">
-                <h1 className="text-xl text-white">
-                    No file is currently open.
-                </h1>
+            <div className="flex h-full w-full flex-col">
+                <div className="flex flex-1 items-center justify-center">
+                    <h1 className="text-xl text-white">
+                        No file is currently open.
+                    </h1>
+                </div>
+                <OutputConsolePanel />
             </div>
         )
     }
 
     return (
-        <main
-            className={cn("flex w-full flex-col overflow-x-auto md:h-screen", {
-                "h-[calc(100vh-50px)]": !minHeightReached,
-                "h-full": minHeightReached,
-            })}
-        >
+        <main className="flex h-full w-full flex-col overflow-hidden">
             <FileTab />
-            <Editor />
+            <div className="min-h-0 flex-1 overflow-auto">
+                <Editor />
+            </div>
+            <OutputConsolePanel />
         </main>
     )
 }

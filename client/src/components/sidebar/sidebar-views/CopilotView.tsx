@@ -1,8 +1,7 @@
 import { useCopilot } from "@/context/CopilotContext"
 import { useFileSystem } from "@/context/FileContext"
-import { useSocket } from "@/context/SocketContext"
+import { replaceYjsText } from "@/services/yjsSocketProvider"
 import useResponsive from "@/hooks/useResponsive"
-import { SocketEvent } from "@/types/socket"
 import toast from "react-hot-toast"
 import { LuClipboardPaste, LuCopy, LuRepeat } from "react-icons/lu"
 import ReactMarkdown from "react-markdown"
@@ -10,7 +9,6 @@ import { Prism as SyntaxHighlighter } from "react-syntax-highlighter"
 import { dracula } from "react-syntax-highlighter/dist/esm/styles/prism"
 
 function CopilotView() {
-    const {socket} = useSocket()
     const { viewHeight } = useResponsive()
     const { generateCode, output, isRunning, setInput } = useCopilot()
     const { activeFile, updateFileContent, setActiveFile } = useFileSystem()
@@ -33,14 +31,9 @@ function CopilotView() {
                 : ""
             const content = `${fileContent}${output.replace(/```[\w]*\n?/g, "").trim()}`
             updateFileContent(activeFile.id, content)
-            // Update the content of the active file if it's the same file
             setActiveFile({ ...activeFile, content })
+            replaceYjsText(activeFile.id, content)
             toast.success("Code pasted successfully")
-            // Emit the FILE_UPDATED event to the server
-            socket.emit(SocketEvent.FILE_UPDATED, {
-                fileId: activeFile.id,
-                newContent: content,
-            })
         }
     }
 
@@ -52,14 +45,9 @@ function CopilotView() {
             if (!isConfirmed) return
             const content = output.replace(/```[\w]*\n?/g, "").trim()
             updateFileContent(activeFile.id, content)
-            // Update the content of the active file if it's the same file
             setActiveFile({ ...activeFile, content })
+            replaceYjsText(activeFile.id, content)
             toast.success("Code replaced successfully")
-            // Emit the FILE_UPDATED event to the server
-            socket.emit(SocketEvent.FILE_UPDATED, {
-                fileId: activeFile.id,
-                newContent: content,
-            })
         }
     }
 

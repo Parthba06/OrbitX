@@ -5,13 +5,19 @@ interface Language {
 }
 
 interface RunContext {
+    input: string
     setInput: (input: string) => void
     output: string
     isRunning: boolean
+    exitCode: number | null
+    executionTimeMs: number | null
+    isConsoleOpen: boolean
+    setIsConsoleOpen: (open: boolean) => void
+    clearOutput: () => void
     supportedLanguages: Language[]
     selectedLanguage: Language
     setSelectedLanguage: (language: Language) => void
-    runCode: () => void
+    runCode: () => Promise<void>
 }
 
-export { Language, RunContext }
+export type { Language, RunContext }
